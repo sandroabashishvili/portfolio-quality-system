@@ -1,0 +1,20 @@
+.venv/
+node_modules/
+artifacts/
+reports/
+history/
+config/projects.local.json
+config/operations.local.json
+*.sqlite3
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+.scan.lock
+
+# Operator-only repository paths; never publish workstation inventory
+config/repositories.local.json
+
+config/.repository-sync.lock
