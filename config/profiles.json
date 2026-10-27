@@ -1,6 +1,7 @@
 {
   "profiles": {
     "static_website": {
+      "required_checks": ["inventory", "html", "seo", "browser"],
       "kind": "static",
       "checks": {
         "inventory": true,
@@ -23,6 +24,7 @@
       }
     },
     "flask_web_app": {
+      "required_checks": ["inventory", "python", "tests", "browser"],
       "kind": "flask",
       "checks": {
         "inventory": true,
@@ -41,6 +43,7 @@
       }
     },
     "javascript_dashboard": {
+      "required_checks": ["inventory", "html", "javascript", "browser"],
       "kind": "static",
       "checks": {
         "inventory": true,
@@ -63,6 +66,7 @@
       }
     },
     "python_automation": {
+      "required_checks": ["inventory", "python"],
       "kind": "python",
       "checks": {
         "inventory": true,
@@ -81,6 +85,7 @@
       }
     },
     "documentation": {
+      "required_checks": ["inventory"],
       "kind": "docs",
       "checks": {
         "inventory": true,
@@ -99,6 +104,7 @@
       }
     },
     "custom": {
+      "required_checks": ["inventory"],
       "kind": "docs",
       "checks": {
         "inventory": true,

@@ -174,6 +174,24 @@ Standardentscheidung:
 - **NOT READY** – Critical-Finding oder blockierender High-Error
 - **READY WITH WARNINGS** – keine Blocker, aber offene Hinweise
 - **READY** – keine offenen Errors oder Warnings
+- **INCOMPLETE** – erforderliche Evidenz fehlt oder ein Check wurde übersprungen / konnte nicht ausgeführt werden. Der Health Score ist dann `N/A`, nicht 100. CI und CLI liefern Exit-Code 1.
+
+Findings führen zusätzlich `status`: `passed`, `failed`, `completed` (ausgeführt,
+ohne eigenes Pass-Urteil), `skipped` oder `unavailable`. Technische Severity und
+Ausführungsstatus sind getrennt: ein nicht installiertes Tool ist kein bestandenes
+Prüfergebnis. Bestehende Browser-Ergebnisse werden aus ihren Meldungen konservativ
+klassifiziert; neue Checks sollten ihren Status ausdrücklich setzen.
+
+Profile definieren `required_checks`; Projekte können diese Liste überschreiben.
+Beispiel: `"required_checks": ["inventory", "html", "browser"]`. Namen beziehen
+sich auf Check-Kategorien im Bericht. Quick/Offline ist keine vollständige
+Release-Freigabe, wenn notwendige Prüfungen fehlen. Externe Projekte bleiben
+`STATIC REVIEW ONLY`.
+
+Timeouts beenden die eigene Prozessgruppe des Tools. Fehlende Programme und
+Ausnahmen einzelner Checks werden als `unavailable` erfasst; unabhängige Checks
+und die Berichtserstellung laufen weiter. Dies ist keine Garantie gegen einen
+Absturz des Inspectors selbst oder fehlenden Speicherplatz.
 
 ## Reports und Historie
 
@@ -189,7 +207,27 @@ history/index.json
 
 Das Dashboard zeigt Health Score, Verdict, wichtigste Findings und Veränderungen gegenüber früheren Scans.
 
+Vergleiche verwenden nur Scans mit gleichem Modus, Offline-Status, Projektumfang
+und Konfigurations-Fingerprint. Ein verschwundener Befund gilt nur dann als
+`fixed`, wenn seine Check-Kategorie erneut abgeschlossen wurde. Andernfalls ist
+er `unverified`. Alte Scans ohne Fingerprint sind nicht mit neuen Scans vergleichbar.
+
+Nach erfolgreichem Schreiben der Berichte wird generierter Altbestand begrenzt:
+die neuesten 5 Artefaktverzeichnisse, 30 History-Scans und 30 datierte Report-Dateien
+(ungefähr 10 Report-Sätze) bleiben mindestens erhalten. Ältere Einträge werden nur
+entfernt, wenn sie außerdem älter als 30 Tage sind. `latest.*`, `history/index.json`,
+Quellcode, Konfiguration, freigegebene `baselines/`, Symlinks und unbekannte Namen
+werden nicht gelöscht. Alte History-Einträge können auf entfernte Screenshots zeigen.
+Die Regel ist keine harte Speicherobergrenze; die Mindestbestände bleiben erhalten.
+
 ## Selbstprüfung
+
+Im gemeinsamen `workspace-tools`-Repository läuft der GitHub-Workflow unter
+`.github/workflows/code-quality.yml` (Repository-Wurzel), mit Arbeitsverzeichnis
+`code_quality`. Pushes auf `main`, Pull Requests für diesen Ordner und manuelle
+Starts prüfen Python-Lint, Python-/JavaScript-Regressionen und den Start der drei
+Browser-Engines. Das ist die Selbstprüfung des Inspectors, kein vollständiger
+Scan der lokalen Portfolio-Projekte; private Pfade/Konfigurationen fehlen in CI.
 
 ```bash
 .venv/bin/python -m pytest -q

@@ -120,7 +120,9 @@ def check_git_hygiene(project: Project) -> list[Finding]:
 def check_live_home(project: Project, offline: bool) -> list[Finding]:
     if project.external:
         return [skipped(project, "live")]
-    if offline or not project.live_url:
+    if offline and project.live_url:
+        return [Finding(project.id, 'live', 'info', 'Live URL check skipped in offline mode', status='skipped')]
+    if not project.live_url:
         return []
     parsed_url = urlparse(project.live_url)
     if parsed_url.scheme != "https" or not parsed_url.netloc:

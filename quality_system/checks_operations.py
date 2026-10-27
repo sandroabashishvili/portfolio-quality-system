@@ -168,7 +168,9 @@ def _probe_url(url: str) -> tuple[str, int | None, str]:
 def check_external_links(project: Project, *, offline: bool, full: bool) -> list[Finding]:
     if project.external:
         return [skipped(project, "external-links")]
-    if offline or not full or project.kind != "static" or not project.live_url:
+    if (offline or not full) and project.kind == 'static' and project.live_url:
+        return [Finding(project.id, 'external-links', 'info', 'External link checks skipped in offline or quick mode', status='skipped')]
+    if project.kind != "static" or not project.live_url:
         return []
     urls = _external_urls(project)
     if not urls:

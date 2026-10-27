@@ -81,7 +81,7 @@ def apply_policy(projects: list[Project], result: RunResult) -> None:
         for project in projects
     }
     system_findings = [item for item in result.findings if item.project == "quality-system"]
-    if system_findings and projects:
+    if system_findings and projects and 'quality-system' not in by_id:
         system_project = Project("quality-system", "Quality System", projects[0].path.parent, "docs")
         result.project_summaries["quality-system"] = summarize_project(system_project, system_findings)
 
@@ -98,14 +98,21 @@ def summarize_project(project: Project, findings: list[Finding]) -> dict[str, An
     blockers = [
         item
         for item in findings
-        if (item.priority == "critical" and rules["critical_always_blocks"])
-        or (item.priority in rules["block_priorities"] and item.severity in rules["block_severities"])
+        if item.execution_status() not in {'skipped', 'unavailable'} and (
+            (item.priority == "critical" and rules["critical_always_blocks"])
+            or (item.priority in rules["block_priorities"] and item.severity in rules["block_severities"])
+        )
     ]
     actionable = [item for item in findings if item.severity in {"error", "warning"}]
+    incomplete = [item for item in findings if item.execution_status() in {'skipped', 'unavailable'}]
+    completed = {item.check for item in findings if item.execution_status() in {'passed', 'completed', 'failed'}}
+    missing_required = sorted(set(project.required_checks) - completed)
     if blockers:
         verdict, reason = "NOT READY", blockers[0].message
     elif project.external:
         verdict, reason = "STATIC REVIEW ONLY", "External mode: runtime, tests and dependency execution were not assessed"
+    elif incomplete or missing_required or not findings:
+        verdict, reason = 'INCOMPLETE', 'Some checks were skipped, unavailable, or required evidence is missing'
     elif actionable:
         verdict, reason = "READY WITH WARNINGS", actionable[0].message
     else:
@@ -120,7 +127,9 @@ def summarize_project(project: Project, findings: list[Finding]) -> dict[str, An
         "profile": project.profile or project.kind,
         "verdict": verdict,
         "reason": reason,
-        "health_score": max(0, 100 - deductions),
+        "health_score": None if verdict in {'INCOMPLETE', 'STATIC REVIEW ONLY'} else max(0, 100 - deductions),
+        "check_status_counts": dict(Counter(item.execution_status() for item in findings)),
+        "missing_required_checks": missing_required,
         "counts": {name: counts.get(name, 0) for name in ("error", "warning", "info", "pass")},
         "priorities": {
             name: priorities.get(name, 0) for name in ("critical", "high", "medium", "low", "info")

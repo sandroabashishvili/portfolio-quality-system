@@ -23,7 +23,9 @@ def load_previous(result: RunResult, history_dir: Path) -> dict[str, Any] | None
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if data.get("mode") == result.mode and sorted(data.get("selected_projects", [])) == selected:
+        if (data.get("mode") == result.mode and data.get('offline') == result.offline
+                and data.get('scope_signature', '') == result.scope_signature
+                and sorted(data.get("selected_projects", [])) == selected):
             data["_history_path"] = str(path)
             return data
     return None
@@ -58,7 +60,16 @@ def compare_with_previous(result: RunResult, history_dir: Path) -> None:
         key = finding_key(item)
         item.change = "unchanged" if key in old_keys else ("new" if item.severity in {"error", "warning"} else "unchanged")
 
-    fixed_keys = old_keys - new_keys
+    assessed = {(item.project, item.check) for item in result.findings
+                if item.execution_status() in {'passed', 'completed', 'failed'}}
+    incomplete = {(item.project, item.check) for item in result.findings
+                  if item.execution_status() in {'skipped', 'unavailable'}}
+    assessed -= incomplete
+    old_by_key = {finding_key(Finding(**{key: item.get(key, '') for key in Finding.__dataclass_fields__})): item
+                  for item in old_findings}
+    fixed_keys = {key for key in old_keys - new_keys
+                  if (old_by_key[key]['project'], old_by_key[key]['check']) in assessed}
+    unverified = (old_keys - new_keys) - fixed_keys
     new_issue_keys = new_keys - old_keys
     fixed_items = []
     for raw in old_findings:
@@ -83,6 +94,8 @@ def compare_with_previous(result: RunResult, history_dir: Path) -> None:
         "previous_scan": result.previous_scan,
         "new": len(new_issue_keys),
         "fixed": len(fixed_keys),
+        "unverified": len(unverified),
+        "unverified_findings": [old_by_key[key] for key in sorted(unverified)],
         "unchanged": len(new_keys & old_keys),
         "regressions": sum(1 for key in new_issue_keys if new_by_key[key].priority in {"critical", "high"}),
         "fixed_findings": fixed_items,

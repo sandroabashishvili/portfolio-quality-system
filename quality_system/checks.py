@@ -18,7 +18,7 @@ from .checks_operations import (
 )
 from .checks_website import check_website_essentials
 from .models import Finding, Project
-from .process import run_command, trim_output
+from .process import run_command, trim_output, guarded_check
 from .external import skipped, validate_external_tree
 
 def _is_indexable(path: Path, soup: BeautifulSoup) -> bool:
@@ -382,7 +382,7 @@ def check_dependencies(project: Project, system_root: Path, offline: bool, full:
     if project.external:
         return [skipped(project, "dependencies")]
     if not full:
-        return []
+        return [_finding(project, 'dependencies', 'info', 'Dependency vulnerability audit skipped in quick mode')]
     requirements = project.path / "requirements.txt"
     if not requirements.exists():
         return []
@@ -412,32 +412,23 @@ def run_static_checks(project: Project, system_root: Path, mode: str, offline: b
             return [_finding(project, "external-scope", "error", problem)]
     full = mode == "full"
     findings: list[Finding] = []
-    if _enabled(project, "inventory"):
-        findings.extend(check_inventory(project))
-    if _enabled(project, "git"):
-        findings.extend(check_git_hygiene(project))
-    if _enabled(project, "html"):
-        findings.extend(check_html(project))
-    if _enabled(project, "seo"):
-        findings.extend(check_sitemap(project))
-    if _enabled(project, "website_essentials"):
-        findings.extend(check_website_essentials(project))
-    if _enabled(project, "structured_data"):
-        findings.extend(check_structured_files(project))
-    if _enabled(project, "python"):
-        findings.extend(check_python(project, system_root, full))
-    if _enabled(project, "javascript"):
-        findings.extend(check_javascript(project))
-    if _enabled(project, "project_commands"):
-        findings.extend(check_project_commands(project))
-    if _enabled(project, "dependencies"):
-        findings.extend(check_dependencies(project, system_root, offline, full))
-    if _enabled(project, "live"):
-        findings.extend(check_live_home(project, offline))
-    if _enabled(project, "automation", False):
-        findings.extend(check_automation_files(project))
-    if _enabled(project, "generator_contract", False):
-        findings.extend(check_generator_contracts(project))
-    if _enabled(project, "external_links", False):
-        findings.extend(check_external_links(project, offline=offline, full=full))
+    checks = [
+        ('inventory', lambda: check_inventory(project)),
+        ('git', lambda: check_git_hygiene(project)),
+        ('html', lambda: check_html(project)),
+        ('seo', lambda: check_sitemap(project)),
+        ('website_essentials', lambda: check_website_essentials(project)),
+        ('structured_data', lambda: check_structured_files(project)),
+        ('python', lambda: check_python(project, system_root, full)),
+        ('javascript', lambda: check_javascript(project)),
+        ('project_commands', lambda: check_project_commands(project)),
+        ('dependencies', lambda: check_dependencies(project, system_root, offline, full)),
+        ('live', lambda: check_live_home(project, offline)),
+        ('automation', lambda: check_automation_files(project)),
+        ('generator_contract', lambda: check_generator_contracts(project)),
+        ('external_links', lambda: check_external_links(project, offline=offline, full=full)),
+    ]
+    for name, callback in checks:
+        if _enabled(project, name, name not in {'automation', 'generator_contract', 'external_links'}):
+            findings.extend(guarded_check(project.id, name, callback))
     return findings

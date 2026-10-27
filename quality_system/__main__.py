@@ -11,6 +11,7 @@ from .policy import apply_policy
 from .process import scan_lock
 from .report import write_reports
 from .runner import execute
+from .retention import prune_outputs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -21,13 +22,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--offline", action="store_true", help="Skip live URLs and online dependency audits")
     parser.add_argument("--update-baselines", action="store_true", help="Approve current screenshots as visual baselines")
     parser.add_argument("--list-projects", action="store_true", help="Show configured project ids and exit")
-    parser.add_argument("--ci", action="store_true", help="CI output; fail only when release verdict is NOT READY")
+    parser.add_argument("--ci", action="store_true", help="CI output; fail on NOT READY or INCOMPLETE")
     parser.add_argument("--no-history", action="store_true", help="Do not compare with or save scan history")
     return parser
 
 
 def release_exit_code(project_summaries: dict[str, dict]) -> int:
-    return 1 if any(item.get("verdict") == "NOT READY" for item in project_summaries.values()) else 0
+    return 1 if any(item.get("verdict") in {"NOT READY", "INCOMPLETE"} for item in project_summaries.values()) else 0
 
 
 def main() -> int:
@@ -52,10 +53,14 @@ def main() -> int:
 
     try:
         with scan_lock(SYSTEM_ROOT / ".scan.lock"):
-            result = execute(projects, mode=args.mode, offline=args.offline, update_baselines=args.update_baselines)
+            return _scan(args, projects)
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+
+
+def _scan(args, projects):
+    result = execute(projects, mode=args.mode, offline=args.offline, update_baselines=args.update_baselines)
     apply_policy(projects, result)
     history_dir = SYSTEM_ROOT / "history"
     if not args.no_history:
@@ -63,11 +68,18 @@ def main() -> int:
     html_path, json_path = write_reports(result, SYSTEM_ROOT / "reports")
     if not args.no_history:
         save_history(result, history_dir)
+    try:
+        removed = prune_outputs(SYSTEM_ROOT, dry_run=False)
+    except OSError as exc:
+        print(f'Retention warning (reports preserved): {exc}', file=sys.stderr)
+        removed = []
+    if removed:
+        print(f'Retention: removed {len(removed)} old generated outputs')
 
     counts = result.counts()
     not_ready = [
         summary["name"] for summary in result.project_summaries.values()
-        if summary["verdict"] == "NOT READY"
+        if summary["verdict"] in {"NOT READY", "INCOMPLETE"}
     ]
     print("\nPortfolio Quality System")
     print(f"Projects : {len(projects)}")
@@ -75,7 +87,7 @@ def main() -> int:
     print(f"Errors   : {counts['error']}")
     print(f"Warnings : {counts['warning']}")
     print(f"Passed   : {counts['pass']}")
-    print(f"Release  : {'NOT READY' if not_ready else 'READY / READY WITH WARNINGS'}")
+    print('Release  : ' + ', '.join(sorted({s['verdict'] for s in result.project_summaries.values()})))
     if not_ready:
         print(f"Blocked  : {', '.join(not_ready)}")
     print(f"Report   : {html_path}")

@@ -70,6 +70,9 @@ def load_projects(config_path: Path = DEFAULT_CONFIG) -> list[Project]:
         if not isinstance(external, bool):
             raise ValueError(f"Project external flag must be boolean for {project_id}")
         data["external"] = external
+        required_checks = data.get('required_checks', [])
+        if not isinstance(required_checks, list) or any(not isinstance(name, str) or not name for name in required_checks):
+            raise ValueError(f'required_checks must be a list of check names for {project_id}')
         data["path"] = (base / data["path"]).resolve()
         if data.get("source_path"):
             data["source_path"] = (base / data["source_path"]).resolve()

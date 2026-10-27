@@ -20,9 +20,22 @@ class Finding:
     priority: str = ""
     next_action: str = ""
     change: str = "unchanged"
+    status: str = ""
+
+    def execution_status(self) -> str:
+        if self.status:
+            return self.status
+        text = self.message.lower()
+        if '[tool unavailable]' in self.details.lower() or '[tool timeout]' in self.details.lower():
+            return 'unavailable'
+        if any(word in text for word in ('skipped', 'not assessed')):
+            return 'skipped'
+        if any(word in text for word in ('not installed', 'could not', 'cannot complete', 'missing dependencies', 'host libraries are missing', '[tool unavailable]', '[tool timeout]')):
+            return 'unavailable'
+        return {'pass': 'passed', 'error': 'failed', 'warning': 'failed'}.get(self.severity, 'completed')
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {**asdict(self), 'status': self.execution_status()}
 
 
 @dataclass(slots=True)
@@ -63,6 +76,7 @@ class Project:
     severity_overrides: dict[str, dict[str, str]] = field(default_factory=dict)
     release_rules: dict[str, Any] = field(default_factory=dict)
     external: bool = False
+    required_checks: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -77,6 +91,7 @@ class RunResult:
     project_summaries: dict[str, dict[str, Any]] = field(default_factory=dict)
     comparison: dict[str, Any] = field(default_factory=dict)
     previous_scan: str = ""
+    scope_signature: str = ""
 
     def counts(self) -> dict[str, int]:
         counts = {key: 0 for key in SEVERITY_ORDER}
@@ -97,4 +112,5 @@ class RunResult:
             "project_summaries": self.project_summaries,
             "comparison": self.comparison,
             "previous_scan": self.previous_scan,
+            "scope_signature": self.scope_signature,
         }

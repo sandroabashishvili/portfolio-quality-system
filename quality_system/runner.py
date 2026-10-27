@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import contextlib
 import json
+import hashlib
+from dataclasses import asdict
 import os
 import socket
 import subprocess
@@ -19,7 +21,7 @@ from .checks import run_static_checks
 from .checks_operations import check_local_operations
 from .config import SYSTEM_ROOT
 from .models import Finding, Project, RunResult
-from .process import run_command, trim_output
+from .process import run_command, trim_output, guarded_check
 from .external import skipped
 
 
@@ -115,7 +117,7 @@ def _browser_findings(projects: list[Project], mode: str, offline: bool, artifac
         return []
     browser_script = SYSTEM_ROOT / "browser" / "run-browser-checks.mjs"
     if not (SYSTEM_ROOT / "node_modules" / "@playwright" / "test").exists():
-        return [Finding("quality-system", "browser", "warning", "Playwright is not installed; run scripts/setup.sh")]
+        return [Finding(projects[0].id, "browser", "warning", "Playwright is not installed; run scripts/setup.sh")]
     targets = []
     with contextlib.ExitStack() as stack:
         findings: list[Finding] = []
@@ -123,6 +125,8 @@ def _browser_findings(projects: list[Project], mode: str, offline: bool, artifac
             if project.external:
                 continue
             if not project.checks.get("browser", True) or not project.browser_paths or project.kind not in {"static", "flask"}:
+                if 'browser' in project.required_checks:
+                    findings.append(Finding(project.id, 'browser', 'info', 'Required browser check skipped: disabled, unsupported kind, or no routes', status='skipped'))
                 continue
             try:
                 base_url = stack.enter_context(static_server(project.path, urlparse(project.live_url).path)) if project.kind == "static" else stack.enter_context(app_server(project, artifacts_dir))
@@ -137,13 +141,13 @@ def _browser_findings(projects: list[Project], mode: str, offline: bool, artifac
         input_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         result = run_command([_node_binary(), str(browser_script), str(input_path)], cwd=SYSTEM_ROOT, timeout=900)
         if result.returncode != 0:
-            findings.append(Finding("quality-system", "browser", "error", "Playwright runner failed", details=trim_output(result.stdout, 5000)))
+            findings.append(Finding(projects[0].id, "browser", "error", "Playwright runner failed", details=trim_output(result.stdout, 5000)))
             return findings
         try:
             raw = json.loads(result.stdout)
             findings.extend(Finding(**item) for item in raw["findings"])
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
-            findings.append(Finding("quality-system", "browser", "error", f"Could not parse Playwright results: {exc}", details=trim_output(result.stdout, 5000)))
+            findings.append(Finding(projects[0].id, "browser", "error", f"Could not parse Playwright results: {exc}", details=trim_output(result.stdout, 5000)))
         return findings
 
 
@@ -164,11 +168,11 @@ def _lighthouse_findings(projects: list[Project], artifacts_dir: Path) -> list[F
         input_path.write_text(json.dumps({"targets": targets, "artifactsDir": str(artifacts_dir)}), encoding="utf-8")
         result = run_command([_node_binary(), str(script), str(input_path)], cwd=SYSTEM_ROOT, timeout=900)
         if result.returncode != 0:
-            return [Finding("quality-system", "lighthouse", "error", "Lighthouse runner failed", details=trim_output(result.stdout, 5000))]
+            return [Finding(projects[0].id, "lighthouse", "error", "Lighthouse runner failed", details=trim_output(result.stdout, 5000))]
         try:
             raw = json.loads(result.stdout)
         except json.JSONDecodeError as exc:
-            return [Finding("quality-system", "lighthouse", "error", f"Could not parse Lighthouse output: {exc}", details=trim_output(result.stdout, 5000))]
+            return [Finding(projects[0].id, "lighthouse", "error", f"Could not parse Lighthouse output: {exc}", details=trim_output(result.stdout, 5000))]
     findings = []
     thresholds = {"performance": 70, "accessibility": 90, "best-practices": 85, "seo": 90}
     for item in raw["results"]:
@@ -184,7 +188,7 @@ def _lighthouse_findings(projects: list[Project], artifacts_dir: Path) -> list[F
 def _duplication_findings(projects: list[Project]) -> list[Finding]:
     executable = SYSTEM_ROOT / "node_modules" / ".bin" / "jscpd"
     if not executable.exists():
-        return [Finding("quality-system", "duplication", "warning", "jscpd is not installed; run scripts/setup.sh")]
+        return [Finding(projects[0].id, "duplication", "warning", "jscpd is not installed; run scripts/setup.sh")]
     findings = []
     for project in projects:
         if project.external:
@@ -208,8 +212,9 @@ def execute(projects: list[Project], *, mode: str, offline: bool, update_baselin
     artifacts_dir = SYSTEM_ROOT / "artifacts" / stamp
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     result = RunResult(started_at, mode, offline, [project.id for project in projects], artifacts_dir=str(artifacts_dir))
+    result.scope_signature = hashlib.sha256(json.dumps([asdict(p) for p in projects], sort_keys=True, default=str).encode()).hexdigest()
     for project in projects:
-        result.findings.extend(run_static_checks(project, SYSTEM_ROOT, mode, offline))
+        result.findings.extend(guarded_check(project.id, 'static-pipeline', lambda: run_static_checks(project, SYSTEM_ROOT, mode, offline)))
         if project.external:
             result.findings.extend(skipped(project, name) for name in ("browser", "lighthouse", "app-server", "adapter", "duplication-tool"))
         if project.adapter and not project.external:
@@ -219,12 +224,19 @@ def execute(projects: list[Project], *, mode: str, offline: bool, update_baselin
                     "mode": mode, "offline": offline, "system_root": SYSTEM_ROOT,
                     "artifacts_dir": artifacts_dir,
                 }))
-            except (ImportError, ValueError, TypeError) as exc:
-                result.findings.append(Finding(project.id, "adapter", "error", "Custom adapter failed", details=str(exc)))
-    result.findings.extend(_browser_findings([p for p in projects if not p.external], mode, offline, artifacts_dir, update_baselines))
+            except Exception as exc:
+                result.findings.append(Finding(project.id, "adapter", "warning", "Custom adapter could not complete", details=str(exc), status='unavailable'))
+    internal = [p for p in projects if not p.external]
+    for project in internal:
+        result.findings.extend(guarded_check(project.id, 'browser', lambda: _browser_findings([project], mode, offline, artifacts_dir, update_baselines)))
     if mode == "full" and any(not p.external for p in projects):
-        result.findings.extend(check_local_operations(SYSTEM_ROOT, full=True))
-        result.findings.extend(_duplication_findings([p for p in projects if not p.external]))
-        result.findings.extend(_lighthouse_findings([p for p in projects if not p.external], artifacts_dir))
+        result.findings.extend(guarded_check('quality-system', 'operations', lambda: check_local_operations(SYSTEM_ROOT, full=True)))
+        for project in internal:
+            result.findings.extend(guarded_check(project.id, 'duplication', lambda: _duplication_findings([project])))
+            result.findings.extend(guarded_check(project.id, 'lighthouse', lambda: _lighthouse_findings([project], artifacts_dir)))
+    elif mode == 'quick':
+        for project in internal:
+            if project.checks.get('lighthouse', True) and project.kind == 'static' and project.lighthouse_path:
+                result.findings.append(Finding(project.id, 'lighthouse', 'info', 'Lighthouse skipped in quick mode', status='skipped'))
     result.duration_seconds = time.monotonic() - started
     return result

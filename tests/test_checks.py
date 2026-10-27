@@ -144,7 +144,7 @@ class QualitySystemTests(unittest.TestCase):
     def test_offline_live_check_never_uses_network(self):
         project = Project("fixture", "Fixture", Path("."), "static", live_url="https://example.invalid/")
         with patch("urllib.request.urlopen", side_effect=AssertionError("network used")):
-            self.assertEqual(check_live_home(project, offline=True), [])
+            self.assertEqual(check_live_home(project, offline=True)[0].execution_status(), 'skipped')
 
     def test_automation_audit_rejects_retired_domain_and_invalid_workflow(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -225,7 +225,7 @@ class QualitySystemTests(unittest.TestCase):
                 findings = check_external_links(project, offline=False, full=True)
             self.assertTrue(any(item.check == "external-links" and item.severity == "warning" for item in findings))
             with patch("quality_system.checks_operations._probe_url", side_effect=AssertionError("network used")):
-                self.assertEqual(check_external_links(project, offline=True, full=True), [])
+                self.assertEqual(check_external_links(project, offline=True, full=True)[0].execution_status(), 'skipped')
 
     def test_external_link_checker_treats_youtube_404_as_unverified(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -394,7 +394,8 @@ class QualitySystemTests(unittest.TestCase):
                             findings=[Finding("fixture", "seo", "warning", "New metadata warning")])
             apply_policy([project], new)
             compare_with_previous(new, history)
-            self.assertEqual(new.comparison["fixed"], 1)
+            self.assertEqual(new.comparison["fixed"], 0)
+            self.assertEqual(new.comparison["unverified"], 1)
             self.assertEqual(new.comparison["new"], 1)
             self.assertEqual(new.findings[0].change, "new")
 
