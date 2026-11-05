@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -350,9 +351,17 @@ def check_javascript(project: Project) -> list[Finding]:
 def check_project_commands(project: Project) -> list[Finding]:
     if project.external:
         return [skipped(project, "project-commands")]
+    # Apply app isolation before import/test discovery, not only at browser startup.
+    with tempfile.TemporaryDirectory(prefix='quality-project-tests-') as temporary:
+        variables = {'artifacts_dir': temporary, 'project_path': str(project.path), 'port': '0'}
+        env = {key: value.format(**variables) for key, value in project.start_env.items()}
+        return _run_project_commands(project, env)
+
+
+def _run_project_commands(project: Project, env: dict[str, str]) -> list[Finding]:
     findings: list[Finding] = []
     for command in project.project_commands:
-        result = run_command(command, cwd=project.path)
+        result = run_command(command, cwd=project.path, env=env)
         findings.append(
             _finding(
                 project,
@@ -365,7 +374,7 @@ def check_project_commands(project: Project) -> list[Finding]:
     if project.test_command:
         executable = project.path / project.test_command[0]
         command = [str(executable), *project.test_command[1:]] if executable.exists() else project.test_command
-        result = run_command(command, cwd=project.path, timeout=240)
+        result = run_command(command, cwd=project.path, timeout=240, env=env)
         findings.append(
             _finding(
                 project,

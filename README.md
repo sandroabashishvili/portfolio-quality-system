@@ -193,6 +193,14 @@ Ausnahmen einzelner Checks werden als `unavailable` erfasst; unabhängige Checks
 und die Berichtserstellung laufen weiter. Dies ist keine Garantie gegen einen
 Absturz des Inspectors selbst oder fehlenden Speicherplatz.
 
+Projektbefehle und `test_command` erhalten ebenfalls `start_env`, bevor Tests
+Module importieren. `{artifacts_dir}` verweist dabei auf ein eigenes temporäres
+Testverzeichnis, das danach entfernt wird; `{project_path}` bleibt der Projektpfad
+und `{port}` ist 0. Browser-Starts behalten ihr separates Artefaktverzeichnis.
+Damit isoliert z. B. `CRM_DB_PATH={artifacts_dir}/test.sqlite3` auch Datenbankzugriffe
+während der Test-Discovery. Ohne korrekt konfigurierte Umgebungsvariablen sind
+beliebige Projektbefehle weiterhin nicht automatisch sicher oder sandboxed.
+
 ## Reports und Historie
 
 Nach einem Scan entstehen unter anderem:

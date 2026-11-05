@@ -141,3 +141,24 @@ def test_arbitrary_evidence_cannot_turn_security_failure_into_skip():
     finding = Finding('p','security','error','Exposed secret',details='source snippet: skipped = True',priority='critical')
     assert finding.execution_status() == 'failed'
     assert summarize_project(Project('p','P',Path('.'),'docs'),[finding])['verdict'] == 'NOT READY'
+
+
+def test_project_test_discovery_uses_isolated_application_environment(tmp_path):
+    from quality_system.checks import check_project_commands
+    active = tmp_path / 'customer.sqlite3'
+    active.write_bytes(b'untouched')
+    command = [sys.executable, '-c',
+        "import os; from pathlib import Path; p=Path(os.environ['CRM_DB_PATH']); p.write_bytes(b'test'); print(p)"]
+    project = Project('p','P',tmp_path,'flask',test_command=command,
+                      start_env={'CRM_DB_PATH': '{artifacts_dir}/test.sqlite3'})
+    findings = check_project_commands(project)
+    assert active.read_bytes() == b'untouched'
+    assert findings[0].severity == 'pass'
+    assert not Path(findings[0].details.strip()).exists()
+
+
+def test_external_project_never_creates_test_environment(tmp_path):
+    from quality_system.checks import check_project_commands
+    project = Project('p','P',tmp_path,'flask',external=True)
+    with patch('quality_system.checks.tempfile.TemporaryDirectory',side_effect=AssertionError('external must not run')):
+        assert check_project_commands(project)[0].execution_status() == 'skipped'
