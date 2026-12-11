@@ -337,6 +337,23 @@ class QualitySystemTests(unittest.TestCase):
             self.assertTrue(any("mismatched .webp" in item.message for item in findings), findings)
             self.assertTrue(any("oversized web image" in item.message for item in findings), findings)
 
+    def test_sharing_preview_warns_on_webp_og_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "card.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBP")
+            (root / "index.html").write_text(
+                '<!doctype html><html><head>'
+                '<meta property="og:image" content="https://example.test/card.webp">'
+                '<meta property="og:image:width" content="1200">'
+                '<meta property="og:image:height" content="630">'
+                '<meta name="twitter:image" content="https://example.test/card.webp">'
+                '</head><body></body></html>',
+                encoding="utf-8",
+            )
+            project = Project("fixture", "Fixture", root, "static", live_url="https://example.test/", theme_policy="fixed-light")
+            findings = check_website_essentials(project)
+            self.assertTrue(any("JPG or PNG" in item.message and item.severity == "warning" for item in findings), findings)
+
     def test_website_essentials_accepts_local_sitemap_index_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

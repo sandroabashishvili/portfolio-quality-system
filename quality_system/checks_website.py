@@ -262,7 +262,13 @@ def check_website_essentials(project: Project) -> list[Finding]:
         else:
             width = soup.find("meta", attrs={"property": "og:image:width"})
             height = soup.find("meta", attrs={"property": "og:image:height"})
-            if not width or not height:
+            non_standard = [
+                raw for raw in sharing_urls
+                if Path(urlparse(raw).path).suffix.lower() not in {".jpg", ".jpeg", ".png"}
+            ]
+            if non_standard:
+                findings.append(_finding(project, "website-essentials", "warning", "Sharing preview image should use JPG or PNG for broad Messenger/X/LinkedIn support", details="\n".join(non_standard)))
+            elif not width or not height:
                 findings.append(_finding(project, "website-essentials", "warning", "Sharing preview has no explicit width and height"))
             else:
                 findings.append(_finding(project, "website-essentials", "pass", "Sharing preview metadata and image are explicit"))
