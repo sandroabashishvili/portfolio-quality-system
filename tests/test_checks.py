@@ -318,6 +318,25 @@ class QualitySystemTests(unittest.TestCase):
             findings = check_website_essentials(project)
             self.assertTrue(any(item.check == "theme" and item.severity == "pass" for item in findings))
 
+    def test_modern_light_dark_function_counts_as_automatic_theme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "index.html").write_text("<html><head></head><body></body></html>", encoding="utf-8")
+            (root / "site.css").write_text(":root { color-scheme: light dark; --ink: light-dark(#111, #eee); }", encoding="utf-8")
+            project = Project("fixture", "Fixture", root, "static", live_url="https://example.test/", theme_policy="automatic")
+            findings = check_website_essentials(project)
+            self.assertTrue(any(item.check == "theme" and item.severity == "pass" for item in findings))
+
+    def test_inventory_flags_fake_webp_and_oversized_web_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "fake.webp").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 800_000)
+            project = Project("fixture", "Fixture", root, "static")
+            from quality_system.checks_core import check_inventory
+            findings = check_inventory(project)
+            self.assertTrue(any("mismatched .webp" in item.message for item in findings), findings)
+            self.assertTrue(any("oversized web image" in item.message for item in findings), findings)
+
     def test_website_essentials_accepts_local_sitemap_index_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

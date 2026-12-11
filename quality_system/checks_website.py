@@ -95,6 +95,10 @@ def _theme_findings(project: Project, frontend: str) -> list[Finding]:
     automatic = bool(
         re.search(r"@media\s*\(\s*prefers-color-scheme\s*:\s*(?:dark|light)\s*\)", lower)
         or re.search(r"matchmedia\s*\(\s*['\"]\(prefers-color-scheme\s*:\s*(?:dark|light)\)['\"]\s*\)", lower)
+        or (
+            re.search(r"color-scheme\s*:\s*(?:light\s+dark|dark\s+light)\b", lower)
+            and "light-dark(" in lower
+        )
     )
     manual_dark = bool(re.search(r"(?:data-theme|dataset\.theme)[^\n]{0,80}dark", lower))
     manual_light = bool(re.search(r"(?:data-theme|dataset\.theme)[^\n]{0,80}light", lower))

@@ -172,7 +172,17 @@ def _lighthouse_findings(projects: list[Project], artifacts_dir: Path) -> list[F
         try:
             raw = json.loads(result.stdout)
         except json.JSONDecodeError as exc:
-            return [Finding(projects[0].id, "lighthouse", "error", f"Could not parse Lighthouse output: {exc}", details=trim_output(result.stdout, 5000))]
+            raw = None
+            for candidate in reversed([line.strip() for line in result.stdout.splitlines() if line.strip().startswith("{")]):
+                try:
+                    parsed = json.loads(candidate)
+                    if isinstance(parsed, dict) and "results" in parsed:
+                        raw = parsed
+                        break
+                except json.JSONDecodeError:
+                    continue
+            if raw is None:
+                return [Finding(projects[0].id, "lighthouse", "error", f"Could not parse Lighthouse output: {exc}", details=trim_output(result.stdout, 5000))]
     findings = []
     thresholds = {"performance": 70, "accessibility": 90, "best-practices": 85, "seo": 90}
     for item in raw["results"]:

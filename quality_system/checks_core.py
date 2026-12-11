@@ -21,6 +21,9 @@ def check_inventory(project: Project) -> list[Finding]:
             findings.append(_finding(project, "inventory", "error", f"Required file is missing: {required}", target))
 
     large_files = []
+    heavy_images = []
+    mismatched_images = []
+    image_suffixes = {".webp", ".png", ".jpg", ".jpeg", ".gif"}
     for path in _iter_files(project.path, ignored_patterns=project.ignored_files):
         try:
             size = path.stat().st_size
@@ -28,6 +31,37 @@ def check_inventory(project: Project) -> list[Finding]:
             continue
         if size > 5 * 1024 * 1024:
             large_files.append(f"{path.relative_to(project.path)} ({size / 1024 / 1024:.1f} MB)")
+        suffix = path.suffix.lower()
+        if suffix in image_suffixes:
+            if suffix == ".webp" and size >= 12:
+                try:
+                    header = path.read_bytes()[:12]
+                except OSError:
+                    header = b""
+                if header and not (header[:4] == b"RIFF" and header[8:12] == b"WEBP"):
+                    mismatched_images.append(f"{path.relative_to(project.path)} ({size // 1024} KB, non-WebP payload)")
+            if project.kind in {"static", "flask", "web"} and size > 750 * 1024:
+                heavy_images.append(f"{path.relative_to(project.path)} ({size // 1024} KB)")
+    if mismatched_images:
+        findings.append(
+            _finding(
+                project,
+                "inventory",
+                "warning",
+                f"{len(mismatched_images)} image file(s) have a mismatched .webp extension",
+                details="\n".join(mismatched_images[:20]),
+            )
+        )
+    if heavy_images:
+        findings.append(
+            _finding(
+                project,
+                "inventory",
+                "warning",
+                f"{len(heavy_images)} oversized web image(s) exceed 750 KB",
+                details="\n".join(heavy_images[:20]),
+            )
+        )
     if large_files:
         findings.append(
             _finding(
@@ -38,7 +72,7 @@ def check_inventory(project: Project) -> list[Finding]:
                 details="\n".join(large_files[:20]),
             )
         )
-    else:
+    elif not mismatched_images and not heavy_images:
         findings.append(_finding(project, "inventory", "pass", "Required files and file sizes look reasonable"))
     return findings
 

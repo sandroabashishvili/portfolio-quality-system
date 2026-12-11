@@ -301,7 +301,49 @@ async function inspectPage(page, project, route, viewport) {
       if (state !== "true" || !targetVisible) {
         add(project.id, "interaction", "error", "Mobile menu did not open correctly", `aria-expanded=${state}; targetVisible=${targetVisible}`, route);
       } else {
-        add(project.id, "interaction", "pass", `${viewport.name}: mobile menu opens`, "", route);
+        const menuGeometry = await page.evaluate((id) => {
+          const menu = (id && document.getElementById(id)) || document.querySelector("[data-mobile-menu]");
+          if (!menu) return null;
+          const vw = document.documentElement.clientWidth;
+          const rect = menu.getBoundingClientRect();
+          const overflow = document.documentElement.scrollWidth > vw + 2;
+          const clippedLinks = [];
+          const linkRects = [...menu.querySelectorAll("a, button")]
+            .map((el) => ({ text: (el.textContent || "").trim().slice(0, 32), rect: el.getBoundingClientRect() }))
+            .filter((item) => item.rect.width > 0 && item.rect.height > 0);
+          for (const item of linkRects) {
+            if (item.rect.left < -2 || item.rect.right > vw + 2) {
+              clippedLinks.push(`${item.text} (left=${item.rect.left.toFixed(0)}, right=${item.rect.right.toFixed(0)}, vw=${vw})`);
+            }
+          }
+          const outOfOrder = [];
+          for (let i = 0; i < linkRects.length; i += 1) {
+            for (let j = i + 1; j < linkRects.length; j += 1) {
+              if (linkRects[j].rect.bottom <= linkRects[i].rect.top + 2) {
+                outOfOrder.push(`"${linkRects[j].text}" rendered above "${linkRects[i].text}"`);
+              }
+            }
+          }
+          return {
+            vw,
+            left: rect.left,
+            right: rect.right,
+            clippedMenu: rect.left < -2 || rect.right > vw + 2,
+            overflow,
+            clippedLinks,
+            outOfOrder,
+          };
+        }, targetId);
+        const geoProblems = [];
+        if (menuGeometry?.clippedMenu) geoProblems.push(`menu overflows viewport (left=${menuGeometry.left.toFixed(1)}, right=${menuGeometry.right.toFixed(1)}, vw=${menuGeometry.vw})`);
+        if (menuGeometry?.overflow) geoProblems.push("opening mobile menu introduces horizontal page overflow");
+        if (menuGeometry?.clippedLinks?.length) geoProblems.push(`clipped menu links: ${menuGeometry.clippedLinks.join("; ")}`);
+        if (menuGeometry?.outOfOrder?.length) geoProblems.push(`menu item order broken: ${menuGeometry.outOfOrder.slice(0, 4).join("; ")}`);
+        if (geoProblems.length) {
+          add(project.id, "responsive", "error", `${viewport.name}: opened mobile menu layout is broken`, geoProblems.join("\n"), route);
+        } else {
+          add(project.id, "interaction", "pass", `${viewport.name}: mobile menu opens cleanly within viewport`, "", route);
+        }
       }
       await toggle.click().catch(() => {});
       // Navigation panels commonly animate opacity/visibility for 200-250 ms.
@@ -502,6 +544,12 @@ if (input.mode === "full") {
   for (const [browserName, engine] of engines) {
     let smokeBrowser;
     try {
+      if (browserName === "Firefox") {
+        const ffLock = path.join(path.dirname(engine.executablePath()), "lock");
+        try {
+          if (fs.lstatSync(ffLock).isSymbolicLink() && !fs.existsSync(ffLock)) fs.unlinkSync(ffLock);
+        } catch {}
+      }
       smokeBrowser = await engine.launch({ headless: true });
       for (const project of input.projects) {
         for (const viewport of smokeViewports) {
