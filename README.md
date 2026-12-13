@@ -21,6 +21,7 @@ Das Ergebnis ist ein nachvollziehbares Verdict: **READY**, **READY WITH WARNINGS
 ## Was das System prüft
 
 - Datei- und Git-Hygiene sowie Secret-Erkennung
+- Veraltete/zurückgezogene Marken-URLs (`forbidden_strings`) und unerwünschte Share-Tracking-Parameter (`?si=`, `?mp_source=`)
 - HTML, interne Links, Assets und strukturierte Daten
 - SEO, `robots.txt`, Sitemap, Open Graph & Social-Card-Formatprüfung (`og:image` / echte WebP- & Größenkontrolle)
 - exakte Google-Analytics-ID sowie Basic-Consent-Verhalten: kein Google-Request vor Zustimmung, Laden erst nach Freigabe

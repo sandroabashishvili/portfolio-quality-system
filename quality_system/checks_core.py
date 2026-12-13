@@ -215,3 +215,67 @@ def _external_file_hygiene(project):
     else:
         findings.append(_finding(project, "security", "pass", "No known secret patterns found in scanned local text files"))
     return findings
+
+
+SHARE_TRACKING_RE = re.compile(r"https?://[^\s\"'<>)\]]+[?&](?:si|mp_source)=[^\s\"'<>)\]]+", re.I)
+STALE_LINK_SUFFIXES = {".html", ".md", ".py", ".js", ".mjs", ".css", ".json", ".xml", ".txt"}
+
+
+def check_deprecated_links(project: Project) -> list[Finding]:
+    """Catch retired/forbidden brand URLs and dirty social share tracking params across project files."""
+    forbidden = tuple(dict.fromkeys(v.strip() for v in project.forbidden_strings if isinstance(v, str) and v.strip()))
+    stale_hits: list[str] = []
+    tracking_hits: list[str] = []
+    for path in _iter_files(project.path, ignored_patterns=project.ignored_files):
+        if path.suffix.lower() not in STALE_LINK_SUFFIXES:
+            continue
+        rel = str(path.relative_to(project.path)).replace("\\", "/")
+        if rel.startswith((
+            "tests/",
+            "history/",
+            "reports/",
+            "artifacts/",
+            "baselines/",
+            "config/operations",
+            "config/projects",
+            "shared/data/diagnostics/",
+        )):
+            continue
+        if project.id == "quality-system" and rel in {"quality_system/checks.py", "quality_system/checks_operations.py"}:
+            continue
+        try:
+            if path.stat().st_size > 1_000_000:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for token in forbidden:
+            if token in text:
+                stale_hits.append(f"{rel}: {token}")
+        for match in SHARE_TRACKING_RE.findall(text):
+            tracking_hits.append(f"{rel}: {match}")
+
+    findings: list[Finding] = []
+    if stale_hits:
+        findings.append(
+            _finding(
+                project,
+                "stale-links",
+                "error",
+                f"{len(stale_hits)} retired or forbidden URL reference(s) found",
+                details="\n".join(stale_hits[:25]),
+            )
+        )
+    if tracking_hits:
+        findings.append(
+            _finding(
+                project,
+                "stale-links",
+                "warning",
+                f"{len(tracking_hits)} URL(s) contain share tracking parameters (?si= / ?mp_source=)",
+                details="\n".join(tracking_hits[:25]),
+            )
+        )
+    if not findings:
+        findings.append(_finding(project, "stale-links", "pass", "No retired URLs or share tracking parameters found"))
+    return findings

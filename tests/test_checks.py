@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from quality_system.__main__ import release_exit_code
-from quality_system.checks import check_git_hygiene, check_html, check_inventory, check_live_home, check_project_commands, check_sitemap
+from quality_system.checks import check_deprecated_links, check_git_hygiene, check_html, check_inventory, check_live_home, check_project_commands, check_sitemap
 from quality_system.checks_website import check_website_essentials
 from quality_system.checks_operations import (
     check_automation_files,
@@ -469,6 +469,23 @@ class QualitySystemTests(unittest.TestCase):
             cwd=SYSTEM_ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
         )
         self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_deprecated_links_detects_retired_urls_and_share_tracking_params(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "index.html").write_text(
+                '<a href="https://old.example.invalid/profile">Old</a>'
+                '<a href="https://youtube.com/@demo?si=abc123">YT</a>',
+                encoding="utf-8",
+            )
+            project = Project("fixture", "Fixture", root, "static", forbidden_strings=["old.example.invalid/profile"])
+            findings = check_deprecated_links(project)
+            self.assertTrue(any(f.check == "stale-links" and f.severity == "error" for f in findings))
+            self.assertTrue(any(f.check == "stale-links" and f.severity == "warning" for f in findings))
+            (root / "index.html").write_text('<a href="https://example.org/clean">OK</a>', encoding="utf-8")
+            clean = check_deprecated_links(project)
+            self.assertEqual(len(clean), 1)
+            self.assertEqual(clean[0].severity, "pass")
 
 
 if __name__ == "__main__":

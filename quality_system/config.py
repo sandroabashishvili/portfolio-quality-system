@@ -39,11 +39,24 @@ def load_profiles(path: Path = PROFILES_CONFIG) -> dict[str, dict[str, Any]]:
     return profiles
 
 
+def _load_global_forbidden(config_path: Path) -> list[str]:
+    ops_path = config_path.parent / "operations.local.json"
+    if not ops_path.is_file():
+        return []
+    try:
+        payload = json.loads(ops_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    values = payload.get("forbidden_strings", [])
+    return [str(v).strip() for v in values if isinstance(v, str) and v.strip()]
+
+
 def load_projects(config_path: Path = DEFAULT_CONFIG) -> list[Project]:
     raw = json.loads(config_path.read_text(encoding="utf-8"))
     base = config_path.parent
     profiles = load_profiles()
     global_defaults = raw.get("defaults", {})
+    global_forbidden = _load_global_forbidden(config_path)
     projects: list[Project] = []
     seen: set[str] = set()
     for item in raw["projects"]:
@@ -79,5 +92,8 @@ def load_projects(config_path: Path = DEFAULT_CONFIG) -> list[Project]:
         for contract in data.get("generator_contracts", []):
             if contract.get("cwd"):
                 contract["cwd"] = str((base / contract["cwd"]).resolve())
+        if global_forbidden:
+            merged_forbidden = list(dict.fromkeys([*(data.get("forbidden_strings") or []), *global_forbidden]))
+            data["forbidden_strings"] = merged_forbidden
         projects.append(Project(**data))
     return projects

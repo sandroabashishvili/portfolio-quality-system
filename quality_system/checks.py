@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlparse
 from bs4 import BeautifulSoup
 
 from .checks_common import _finding, _iter_files
-from .checks_core import check_git_hygiene, check_inventory, check_live_home
+from .checks_core import check_deprecated_links, check_git_hygiene, check_inventory, check_live_home
 from .checks_operations import (
     check_automation_files,
     check_external_links,
@@ -423,6 +423,7 @@ def run_static_checks(project: Project, system_root: Path, mode: str, offline: b
     findings: list[Finding] = []
     checks = [
         ('inventory', lambda: check_inventory(project)),
+        ('stale_links', lambda: check_deprecated_links(project)),
         ('git', lambda: check_git_hygiene(project)),
         ('html', lambda: check_html(project)),
         ('seo', lambda: check_sitemap(project)),
