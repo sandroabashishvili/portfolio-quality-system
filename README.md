@@ -22,11 +22,11 @@ Das Ergebnis ist ein nachvollziehbares Verdict: **READY**, **READY WITH WARNINGS
 
 - Datei- und Git-Hygiene sowie Secret-Erkennung
 - HTML, interne Links, Assets und strukturierte Daten
-- SEO, `robots.txt`, Sitemap und Open Graph
+- SEO, `robots.txt`, Sitemap, Open Graph & Social-Card-Formatprüfung (`og:image` / echte WebP- & Größenkontrolle)
 - exakte Google-Analytics-ID sowie Basic-Consent-Verhalten: kein Google-Request vor Zustimmung, Laden erst nach Freigabe
 - Python-Codequalität und ausgewählte Security-/Dependency-Prüfungen
 - JavaScript-Syntax und projektspezifische Tests
-- Responsive-Verhalten in Browsern und mehreren Viewports
+- Responsive-Verhalten in Browsern (Chromium, Firefox, WebKit) inkl. Geometrie- & Reihenfolgeprüfung geöffneter Mobilmenüs sowie moderner `light-dark()`-Theme-Erkennung
 - Accessibility mit axe-core
 - Lighthouse-Werte für Performance, Accessibility, Best Practices und SEO
 - visuelle Regressionen gegen ausdrücklich freigegebene Baselines

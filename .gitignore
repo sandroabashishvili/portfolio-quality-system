@@ -3,6 +3,7 @@ node_modules/
 artifacts/
 reports/
 history/
+baselines/
 config/projects.local.json
 config/operations.local.json
 *.sqlite3
