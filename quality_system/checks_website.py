@@ -366,4 +366,28 @@ def check_website_essentials(project: Project) -> list[Finding]:
     reduced_present = "prefers-reduced-motion" in lower
     findings.append(_finding(project, "website-essentials", "pass" if print_present else "warning", "Print styles are present" if print_present else "Print styles are missing"))
     findings.append(_finding(project, "website-essentials", "pass" if reduced_present else "warning", "Reduced-motion support is present" if reduced_present else "Reduced-motion support is missing"))
+
+    # Check CSS @import cache-busting parity when HTML uses styles.css?v=...
+    for link in soup.find_all("link"):
+        href = str(link.get("href", ""))
+        match = re.search(r"styles\.css\?v=([A-Za-z0-9._-]+)", href)
+        if not match:
+            continue
+        css_ver = match.group(1)
+        css_path = _local_asset(project, index, href.split("?", 1)[0])
+        if css_path is not None and css_path.is_file():
+            css_text = css_path.read_text(encoding="utf-8", errors="ignore")
+            unversioned = [
+                imp
+                for imp in re.findall(r'@import\s+["\'](\./[^"\']+\.css(?:\?v=[^"\']+)?)["\']', css_text)
+                if f"?v={css_ver}" not in imp
+            ]
+            if unversioned:
+                findings.append(_finding(project, "website-essentials", "warning", "CSS @import rules do not match HTML cache-busting version", details=", ".join(unversioned)))
+        break
+
+    legacy_tokens = [tok for tok in ("CryptoNewsGeorgia", "x.com/SAbashishvili", "twitter.com/SAbashishvili") if tok in frontend]
+    if legacy_tokens:
+        findings.append(_finding(project, "website-essentials", "error", "Deprecated brand handle or social URL found in frontend files", details=", ".join(legacy_tokens)))
+
     return findings
