@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -458,10 +459,11 @@ class QualitySystemTests(unittest.TestCase):
                         pass
 
     def test_browser_support_node_tests(self):
-        node = SYSTEM_ROOT / "node_modules" / "node" / "bin" / "node"
+        local_node = SYSTEM_ROOT / "node_modules" / "node" / "bin" / "node"
+        node = str(local_node) if local_node.exists() else (shutil.which("node") or "node")
         result = subprocess.run(
             [
-                str(node),
+                node,
                 "--test",
                 "browser/tests/visual-policy.test.mjs",
                 "browser/tests/lighthouse-profile.test.mjs",
