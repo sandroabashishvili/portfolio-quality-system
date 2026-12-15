@@ -1,5 +1,7 @@
 # Project Quality & Release Inspector
 
+[![CI](https://github.com/sandroabashishvili/portfolio-quality-system/actions/workflows/ci.yml/badge.svg)](https://github.com/sandroabashishvili/portfolio-quality-system/actions/workflows/ci.yml)
+
 ![Quality and release dashboard](assets/images/dashboard.png)
 
 Eine konfigurationsgesteuerte QA-Plattform für mehrere Websites, Dashboards und Python-Anwendungen. Sie bündelt technische Prüfungen, vergleicht Scan-Ergebnisse und unterstützt eine klare Release-Entscheidung, ohne den geprüften Quellcode automatisch zu verändern.
@@ -53,18 +55,14 @@ Nur wenn ein Projekt eine wirklich einzigartige Prüfung benötigt, wird ein kle
 
 ## Architektur
 
-```text
-Project config
-    ↓
-Profile + optional adapter
-    ↓
-Check pipeline (quick / full)
-    ↓
-Priority + release rules
-    ↓
-History comparison
-    ↓
-HTML dashboard + JSON summary
+```mermaid
+flowchart LR
+    A["Project Registry<br/>(JSON Config + Profiles)"] --> B["Static & Security Checks<br/>HTML · Links · SEO · Stale URLs<br/>Git Hygiene · Ruff · Bandit"]
+    A --> C["Runtime & Browser Checks<br/>Playwright (3 Engines)<br/>axe-core · Lighthouse · Baselines"]
+    B --> D["Policy & Scoring Engine<br/>Severity · Release Verdict"]
+    C --> D
+    D --> E["History Diff<br/>New · Fixed · Regressions"]
+    E --> F["Outputs<br/>HTML Dashboard + JSON Report"]
 ```
 
 Wichtige Module:
