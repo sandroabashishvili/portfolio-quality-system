@@ -14,7 +14,11 @@ def _escape(value: object) -> str:
 
 
 def _sparkline(points: list[dict[str, Any]]) -> str:
-    values = [int(item['health_score']) for item in points[-12:] if item.get('health_score') is not None]
+    values = [
+        int(item["health_score"])
+        for item in points[-12:]
+        if item.get("health_score") is not None
+    ]
     if len(values) < 2:
         return '<span class="muted">No trend yet</span>'
     width, height = 150, 34
@@ -41,7 +45,8 @@ def _summary_payload(result: RunResult) -> dict[str, Any]:
         "verdict_counts": dict(verdict_counts),
         "projects": result.project_summaries,
         "comparison": {
-            key: value for key, value in result.comparison.items()
+            key: value
+            for key, value in result.comparison.items()
             if key not in {"history", "fixed_findings", "unverified_findings"}
         },
     }
@@ -52,8 +57,10 @@ def _group_findings(result: RunResult) -> dict[str, list]:
     for finding in sorted(
         result.findings,
         key=lambda item: (
-            item.project, PRIORITY_ORDER.get(item.priority, 9),
-            SEVERITY_ORDER.get(item.severity, 9), item.check,
+            item.project,
+            PRIORITY_ORDER.get(item.priority, 9),
+            SEVERITY_ORDER.get(item.severity, 9),
+            item.check,
         ),
     ):
         grouped[finding.project].append(finding)
@@ -61,13 +68,16 @@ def _group_findings(result: RunResult) -> dict[str, list]:
 
 
 def _finding_markup(finding, project_id: str) -> str:
-    location = f'<code>{_escape(finding.path)}</code>' if finding.path else ""
+    location = f"<code>{_escape(finding.path)}</code>" if finding.path else ""
     details = f"<pre>{_escape(finding.details)}</pre>" if finding.details else ""
     action = (
         f'<p class="action"><strong>Next action:</strong> {_escape(finding.next_action)}</p>'
-        if finding.severity in {"error", "warning"} else ""
+        if finding.severity in {"error", "warning"}
+        else ""
     )
-    evidence = f"<details><summary>Evidence</summary>{details}</details>" if details else ""
+    evidence = (
+        f"<details><summary>Evidence</summary>{details}</details>" if details else ""
+    )
     return f'''<article class="finding {finding.severity}" data-project="{_escape(project_id)}"
         data-priority="{_escape(finding.priority)}" data-change="{_escape(finding.change)}">
       <div class="finding-head"><span class="priority">{_escape(finding.priority)}</span>
@@ -75,23 +85,27 @@ def _finding_markup(finding, project_id: str) -> str:
       <p>{_escape(finding.message)}</p>{action}{evidence}</article>'''
 
 
-def _project_markup(result: RunResult, grouped: dict[str, list], project_id: str, summary: dict) -> tuple[str, str]:
+def _project_markup(
+    result: RunResult, grouped: dict[str, list], project_id: str, summary: dict
+) -> tuple[str, str]:
     comparison = result.comparison
     trend = comparison.get("history", {}).get(project_id, [])
     delta = comparison.get("projects", {}).get(project_id, {})
-    card = f'''<a class="project-card verdict-{summary["verdict"].lower().replace(" ", "-")}" href="#project-{_escape(project_id)}">
-      <div class="project-top"><span class="score">{summary["health_score"] if summary["health_score"] is not None else 'N/A'}</span><span class="verdict">{_escape(summary["verdict"])}</span></div>
+    card = f"""<a class="project-card verdict-{summary["verdict"].lower().replace(" ", "-")}" href="#project-{_escape(project_id)}">
+      <div class="project-top"><span class="score">{summary["health_score"] if summary["health_score"] is not None else "N/A"}</span><span class="verdict">{_escape(summary["verdict"])}</span></div>
       <h3>{_escape(summary["name"])}</h3><p>{_escape(summary["profile"])}</p>
       <div class="project-stats"><span>{summary["counts"]["error"]} errors</span><span>{summary["counts"]["warning"]} warnings</span></div>
-      <small>Check states: {_escape(summary.get('check_status_counts', {}))}; missing required: {_escape(summary.get('missing_required_checks', []))}</small>
-      {_sparkline(trend)}<small>{_escape(summary["top_issue"])}</small></a>'''
-    findings = "".join(_finding_markup(item, project_id) for item in grouped.get(project_id, []))
-    section = f'''<section id="project-{_escape(project_id)}" class="project-section">
+      <small>Check states: {_escape(summary.get("check_status_counts", {}))}; missing required: {_escape(summary.get("missing_required_checks", []))}</small>
+      {_sparkline(trend)}<small>{_escape(summary["top_issue"])}</small></a>"""
+    findings = "".join(
+        _finding_markup(item, project_id) for item in grouped.get(project_id, [])
+    )
+    section = f"""<section id="project-{_escape(project_id)}" class="project-section">
       <div class="section-title"><div><h2>{_escape(summary["name"])}</h2>
       <p>{_escape(summary["reason"])}</p></div><span class="verdict">{_escape(summary["verdict"])}</span></div>
       <div class="delta"><span>New {delta.get("new", 0)}</span><span>Fixed {delta.get("fixed", 0)}</span>
       <span>Unchanged {delta.get("unchanged", 0)}</span><span>Regressions {delta.get("regressions", 0)}</span></div>
-      {findings or '<p class="empty">No findings for this project.</p>'}</section>'''
+      {findings or '<p class="empty">No findings for this project.</p>'}</section>"""
     return card, section
 
 
@@ -117,20 +131,26 @@ h1,h2,h3,p{margin-top:0}h1{margin-bottom:6px}.meta{color:#d5eadc;margin:0}.summa
 def _document(result: RunResult, cards: list[str], sections: list[str]) -> str:
     counts, comparison = result.counts(), result.comparison
     fixed = comparison.get("fixed_findings", [])
-    fixed_markup = "".join(
-        f'<li><strong>{_escape(item.get("project"))}</strong> · {_escape(item.get("check"))}: {_escape(item.get("message"))}</li>'
-        for item in fixed[:40]
-    ) or "<li>No fixed issues in this comparison.</li>"
-    unverified_markup = ''.join(
-        f'<li>{_escape(item.get("project"))} · {_escape(item.get("check"))}: {_escape(item.get("message"))}</li>'
-        for item in comparison.get('unverified_findings', [])[:40]
-    ) or '<li>No unverified prior issues.</li>'
+    fixed_markup = (
+        "".join(
+            f"<li><strong>{_escape(item.get('project'))}</strong> · {_escape(item.get('check'))}: {_escape(item.get('message'))}</li>"
+            for item in fixed[:40]
+        )
+        or "<li>No fixed issues in this comparison.</li>"
+    )
+    unverified_markup = (
+        "".join(
+            f"<li>{_escape(item.get('project'))} · {_escape(item.get('check'))}: {_escape(item.get('message'))}</li>"
+            for item in comparison.get("unverified_findings", [])[:40]
+        )
+        or "<li>No unverified prior issues.</li>"
+    )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quality & Release Dashboard</title><style>{_styles()}</style></head><body><main>
 <header><h1>Multi-Project Quality & Release Dashboard</h1><p class="meta">Mode: {_escape(result.mode)} · Offline: {_escape(result.offline)} · Duration: {result.duration_seconds:.1f}s · {_escape(result.started_at)}</p></header>
-<div class="summary"><div class="metric"><span>Projects</span><strong>{len(result.project_summaries)}</strong></div><div class="metric"><span>Errors</span><strong>{counts["error"]}</strong></div><div class="metric"><span>Warnings</span><strong>{counts["warning"]}</strong></div><div class="metric"><span>Passed</span><strong>{counts["pass"]}</strong></div><div class="metric"><span>Fixed</span><strong>{comparison.get("fixed",0)}</strong></div><div class="metric"><span>Regressions</span><strong>{comparison.get("regressions",0)}</strong></div></div>
+<div class="summary"><div class="metric"><span>Projects</span><strong>{len(result.project_summaries)}</strong></div><div class="metric"><span>Errors</span><strong>{counts["error"]}</strong></div><div class="metric"><span>Warnings</span><strong>{counts["warning"]}</strong></div><div class="metric"><span>Passed</span><strong>{counts["pass"]}</strong></div><div class="metric"><span>Fixed</span><strong>{comparison.get("fixed", 0)}</strong></div><div class="metric"><span>Regressions</span><strong>{comparison.get("regressions", 0)}</strong></div></div>
 <nav class="controls" aria-label="Report filters"><button class="active" data-filter="all">All</button><button data-filter="critical">Critical</button><button data-filter="high">High</button><button data-filter="new">New</button><button data-filter="fixed">Fixed</button></nav>
-<div class="projects">{"".join(cards)}</div><div class="comparison"><h2>Before / After</h2><p>Previous scan: {_escape(result.previous_scan or "No comparable scan yet")} · New {comparison.get("new",0)} · Fixed {comparison.get("fixed",0)} · Unchanged {comparison.get("unchanged",0)} · Unverified {comparison.get("unverified",0)}</p><details><summary>Fixed issues</summary><ul>{fixed_markup}</ul></details><details><summary>Prior issues not reverified</summary><ul>{unverified_markup}</ul></details></div>
+<div class="projects">{"".join(cards)}</div><div class="comparison"><h2>Before / After</h2><p>Previous scan: {_escape(result.previous_scan or "No comparable scan yet")} · New {comparison.get("new", 0)} · Fixed {comparison.get("fixed", 0)} · Unchanged {comparison.get("unchanged", 0)} · Unverified {comparison.get("unverified", 0)}</p><details><summary>Fixed issues</summary><ul>{fixed_markup}</ul></details><details><summary>Prior issues not reverified</summary><ul>{unverified_markup}</ul></details></div>
 {"".join(sections)}</main><script>const buttons=[...document.querySelectorAll("[data-filter]")];const findings=[...document.querySelectorAll(".finding")];buttons.forEach(button=>button.addEventListener("click",()=>{{buttons.forEach(item=>item.classList.remove("active"));button.classList.add("active");const value=button.dataset.filter;findings.forEach(item=>item.classList.toggle("hidden",value!=="all"&&item.dataset.priority!==value&&item.dataset.change!==value))}}));</script></body></html>"""
 
 
@@ -140,16 +160,27 @@ def write_reports(result: RunResult, reports_dir: Path) -> tuple[Path, Path]:
     json_path = reports_dir / f"quality-{stamp}.json"
     html_path = reports_dir / f"quality-{stamp}.html"
     summary_path = reports_dir / f"quality-{stamp}.summary.json"
-    json_path.write_text(json.dumps(result.as_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
-    summary_path.write_text(json.dumps(_summary_payload(result), indent=2, ensure_ascii=False), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(result.as_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    summary_path.write_text(
+        json.dumps(_summary_payload(result), indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
     grouped = _group_findings(result)
     pairs = [
         _project_markup(result, grouped, project_id, summary)
         for project_id, summary in result.project_summaries.items()
     ]
-    document = _document(result, [pair[0] for pair in pairs], [pair[1] for pair in pairs])
+    document = _document(
+        result, [pair[0] for pair in pairs], [pair[1] for pair in pairs]
+    )
     html_path.write_text(document, encoding="utf-8")
-    (reports_dir / "latest.json").write_text(json_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (reports_dir / "latest.json").write_text(
+        json_path.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (reports_dir / "latest.html").write_text(document, encoding="utf-8")
-    (reports_dir / "latest-summary.json").write_text(summary_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (reports_dir / "latest-summary.json").write_text(
+        summary_path.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     return html_path, json_path

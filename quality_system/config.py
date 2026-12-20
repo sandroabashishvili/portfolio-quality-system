@@ -64,9 +64,13 @@ def load_projects(config_path: Path = DEFAULT_CONFIG) -> list[Project]:
         if not project_id or project_id in seen:
             raise ValueError(f"Project id is missing or duplicated: {project_id!r}")
         seen.add(project_id)
-        profile_name = item.get("profile") or LEGACY_PROFILE_MAP.get(item.get("kind", ""), "custom")
+        profile_name = item.get("profile") or LEGACY_PROFILE_MAP.get(
+            item.get("kind", ""), "custom"
+        )
         if profile_name not in profiles:
-            raise ValueError(f"Unknown project profile {profile_name!r} for {project_id}")
+            raise ValueError(
+                f"Unknown project profile {profile_name!r} for {project_id}"
+            )
         data = _merge(profiles[profile_name], global_defaults)
         data = _merge(data, item)
         data["profile"] = profile_name
@@ -77,15 +81,21 @@ def load_projects(config_path: Path = DEFAULT_CONFIG) -> list[Project]:
         data["theme_policy"] = theme_policy
         consent_mode = str(data.get("analytics_consent_mode", "")).strip().lower()
         if consent_mode not in {"", "basic"}:
-            raise ValueError(f"Unknown analytics_consent_mode {consent_mode!r} for {project_id}")
+            raise ValueError(
+                f"Unknown analytics_consent_mode {consent_mode!r} for {project_id}"
+            )
         data["analytics_consent_mode"] = consent_mode
         external = data.get("external", False)
         if not isinstance(external, bool):
             raise ValueError(f"Project external flag must be boolean for {project_id}")
         data["external"] = external
-        required_checks = data.get('required_checks', [])
-        if not isinstance(required_checks, list) or any(not isinstance(name, str) or not name for name in required_checks):
-            raise ValueError(f'required_checks must be a list of check names for {project_id}')
+        required_checks = data.get("required_checks", [])
+        if not isinstance(required_checks, list) or any(
+            not isinstance(name, str) or not name for name in required_checks
+        ):
+            raise ValueError(
+                f"required_checks must be a list of check names for {project_id}"
+            )
         data["path"] = (base / data["path"]).resolve()
         if data.get("source_path"):
             data["source_path"] = (base / data["source_path"]).resolve()
@@ -93,7 +103,11 @@ def load_projects(config_path: Path = DEFAULT_CONFIG) -> list[Project]:
             if contract.get("cwd"):
                 contract["cwd"] = str((base / contract["cwd"]).resolve())
         if global_forbidden:
-            merged_forbidden = list(dict.fromkeys([*(data.get("forbidden_strings") or []), *global_forbidden]))
+            merged_forbidden = list(
+                dict.fromkeys(
+                    [*(data.get("forbidden_strings") or []), *global_forbidden]
+                )
+            )
             data["forbidden_strings"] = merged_forbidden
         projects.append(Project(**data))
     return projects

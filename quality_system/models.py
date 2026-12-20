@@ -26,16 +26,32 @@ class Finding:
         if self.status:
             return self.status
         text = self.message.lower()
-        if '[tool unavailable]' in self.details.lower() or '[tool timeout]' in self.details.lower():
-            return 'unavailable'
-        if any(word in text for word in ('skipped', 'not assessed')):
-            return 'skipped'
-        if any(word in text for word in ('not installed', 'could not', 'cannot complete', 'missing dependencies', 'host libraries are missing', '[tool unavailable]', '[tool timeout]')):
-            return 'unavailable'
-        return {'pass': 'passed', 'error': 'failed', 'warning': 'failed'}.get(self.severity, 'completed')
+        if (
+            "[tool unavailable]" in self.details.lower()
+            or "[tool timeout]" in self.details.lower()
+        ):
+            return "unavailable"
+        if any(word in text for word in ("skipped", "not assessed")):
+            return "skipped"
+        if any(
+            word in text
+            for word in (
+                "not installed",
+                "could not",
+                "cannot complete",
+                "missing dependencies",
+                "host libraries are missing",
+                "[tool unavailable]",
+                "[tool timeout]",
+            )
+        ):
+            return "unavailable"
+        return {"pass": "passed", "error": "failed", "warning": "failed"}.get(
+            self.severity, "completed"
+        )
 
     def as_dict(self) -> dict[str, Any]:
-        return {**asdict(self), 'status': self.execution_status()}
+        return {**asdict(self), "status": self.execution_status()}
 
 
 @dataclass(slots=True)

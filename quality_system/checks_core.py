@@ -10,15 +10,32 @@ from .models import Finding, Project
 from .process import run_command, trim_output
 from .external import skipped
 
+
 def check_inventory(project: Project) -> list[Finding]:
     findings: list[Finding] = []
     if not project.path.is_dir():
-        return [_finding(project, "inventory", "error", "Project directory is missing", project.path)]
+        return [
+            _finding(
+                project,
+                "inventory",
+                "error",
+                "Project directory is missing",
+                project.path,
+            )
+        ]
 
     for required in project.required_files:
         target = project.path / required
         if not target.exists():
-            findings.append(_finding(project, "inventory", "error", f"Required file is missing: {required}", target))
+            findings.append(
+                _finding(
+                    project,
+                    "inventory",
+                    "error",
+                    f"Required file is missing: {required}",
+                    target,
+                )
+            )
 
     large_files = []
     heavy_images = []
@@ -30,7 +47,9 @@ def check_inventory(project: Project) -> list[Finding]:
         except OSError:
             continue
         if size > 5 * 1024 * 1024:
-            large_files.append(f"{path.relative_to(project.path)} ({size / 1024 / 1024:.1f} MB)")
+            large_files.append(
+                f"{path.relative_to(project.path)} ({size / 1024 / 1024:.1f} MB)"
+            )
         suffix = path.suffix.lower()
         if suffix in image_suffixes:
             if suffix == ".webp" and size >= 12:
@@ -39,9 +58,13 @@ def check_inventory(project: Project) -> list[Finding]:
                 except OSError:
                     header = b""
                 if header and not (header[:4] == b"RIFF" and header[8:12] == b"WEBP"):
-                    mismatched_images.append(f"{path.relative_to(project.path)} ({size // 1024} KB, non-WebP payload)")
+                    mismatched_images.append(
+                        f"{path.relative_to(project.path)} ({size // 1024} KB, non-WebP payload)"
+                    )
             if project.kind in {"static", "flask", "web"} and size > 750 * 1024:
-                heavy_images.append(f"{path.relative_to(project.path)} ({size // 1024} KB)")
+                heavy_images.append(
+                    f"{path.relative_to(project.path)} ({size // 1024} KB)"
+                )
     if mismatched_images:
         findings.append(
             _finding(
@@ -73,7 +96,14 @@ def check_inventory(project: Project) -> list[Finding]:
             )
         )
     elif not mismatched_images and not heavy_images:
-        findings.append(_finding(project, "inventory", "pass", "Required files and file sizes look reasonable"))
+        findings.append(
+            _finding(
+                project,
+                "inventory",
+                "pass",
+                "Required files and file sizes look reasonable",
+            )
+        )
     return findings
 
 
@@ -83,13 +113,30 @@ def check_git_hygiene(project: Project) -> list[Finding]:
     git_root = project.source_path or project.path
     if not (git_root / ".git").is_dir():
         if project.kind == "docs":
-            return [_finding(project, "git", "info", "No Git repository; treated as local documentation")]
-        return [_finding(project, "git", "warning", "No Git repository found", git_root)]
+            return [
+                _finding(
+                    project,
+                    "git",
+                    "info",
+                    "No Git repository; treated as local documentation",
+                )
+            ]
+        return [
+            _finding(project, "git", "warning", "No Git repository found", git_root)
+        ]
 
     findings: list[Finding] = []
     status = run_command(["git", "status", "--porcelain"], cwd=git_root)
     if status.returncode != 0:
-        return [_finding(project, "git", "error", "git status failed", details=trim_output(status.stdout))]
+        return [
+            _finding(
+                project,
+                "git",
+                "error",
+                "git status failed",
+                details=trim_output(status.stdout),
+            )
+        ]
     changed = [line for line in status.stdout.splitlines() if line.strip()]
     if changed:
         findings.append(
@@ -141,39 +188,81 @@ def check_git_hygiene(project: Project) -> list[Finding]:
             continue
         for label, pattern in SECRET_PATTERNS.items():
             match = pattern.search(text)
-            if match and not any(marker in match.group(0).lower() for marker in ("example", "replace", "change-me", "your-")):
+            if match and not any(
+                marker in match.group(0).lower()
+                for marker in ("example", "replace", "change-me", "your-")
+            ):
                 secret_hits.append(f"{item}: possible {label}")
     if secret_hits:
         findings.append(
-            _finding(project, "security", "error", "Possible secret material in tracked files", details="\n".join(secret_hits))
+            _finding(
+                project,
+                "security",
+                "error",
+                "Possible secret material in tracked files",
+                details="\n".join(secret_hits),
+            )
         )
     return findings
-
 
 
 def check_live_home(project: Project, offline: bool) -> list[Finding]:
     if project.external:
         return [skipped(project, "live")]
     if offline and project.live_url:
-        return [Finding(project.id, 'live', 'info', 'Live URL check skipped in offline mode', status='skipped')]
+        return [
+            Finding(
+                project.id,
+                "live",
+                "info",
+                "Live URL check skipped in offline mode",
+                status="skipped",
+            )
+        ]
     if not project.live_url:
         return []
     parsed_url = urlparse(project.live_url)
     if parsed_url.scheme != "https" or not parsed_url.netloc:
-        return [_finding(project, "live", "error", "Configured live URL must be an absolute HTTPS URL")]
+        return [
+            _finding(
+                project,
+                "live",
+                "error",
+                "Configured live URL must be an absolute HTTPS URL",
+            )
+        ]
     try:
-        request = urllib.request.Request(project.live_url, headers={"User-Agent": "PortfolioQualitySystem/1.0"})
+        request = urllib.request.Request(
+            project.live_url, headers={"User-Agent": "PortfolioQualitySystem/1.0"}
+        )
         # The absolute HTTPS URL is validated above before opening it.
         with urllib.request.urlopen(request, timeout=15) as response:  # nosec B310
             status = response.status
             content_type = response.headers.get("Content-Type", "")
             headers = {key.lower(): value for key, value in response.headers.items()}
         if status == 200 and "text/html" in content_type:
-            findings = [_finding(project, "live", "pass", "Published homepage responds with HTML (HTTP 200)")]
+            findings = [
+                _finding(
+                    project,
+                    "live",
+                    "pass",
+                    "Published homepage responds with HTML (HTTP 200)",
+                )
+            ]
             findings.append(
-                _finding(project, "security-headers", "pass", "Published site enforces HTTPS with Strict-Transport-Security")
+                _finding(
+                    project,
+                    "security-headers",
+                    "pass",
+                    "Published site enforces HTTPS with Strict-Transport-Security",
+                )
                 if "strict-transport-security" in headers
-                else _finding(project, "security-headers", "warning", "Published site does not return Strict-Transport-Security")
+                else _finding(
+                    project,
+                    "security-headers",
+                    "warning",
+                    "Published site does not return Strict-Transport-Security",
+                )
             )
             optional = {
                 "content-security-policy": "Content-Security-Policy",
@@ -187,14 +276,30 @@ def check_live_home(project: Project, offline: bool) -> list[Finding]:
                     project,
                     "security-headers",
                     "info" if missing else "pass",
-                    "Optional browser security headers are controlled by the hosting platform" if missing else "Recommended browser security headers are present",
+                    "Optional browser security headers are controlled by the hosting platform"
+                    if missing
+                    else "Recommended browser security headers are present",
                     details=", ".join(missing),
                 )
             )
             return findings
-        return [_finding(project, "live", "warning", f"Published homepage returned HTTP {status} ({content_type})")]
+        return [
+            _finding(
+                project,
+                "live",
+                "warning",
+                f"Published homepage returned HTTP {status} ({content_type})",
+            )
+        ]
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        return [_finding(project, "live", "warning", f"Published homepage could not be checked: {exc}")]
+        return [
+            _finding(
+                project,
+                "live",
+                "warning",
+                f"Published homepage could not be checked: {exc}",
+            )
+        ]
 
 
 def _external_file_hygiene(project):
@@ -208,40 +313,81 @@ def _external_file_hygiene(project):
         text = path.read_text(encoding="utf-8", errors="ignore")
         for label, pattern in SECRET_PATTERNS.items():
             match = pattern.search(text)
-            if match and not any(x in match.group(0).lower() for x in ("example", "replace", "change-me", "your-")):
+            if match and not any(
+                x in match.group(0).lower()
+                for x in ("example", "replace", "change-me", "your-")
+            ):
                 hits.append(f"{path.relative_to(project.path)}: possible {label}")
     if hits:
-        findings.append(_finding(project, "security", "error", "Possible secret material in local files", details="\n".join(hits)))
+        findings.append(
+            _finding(
+                project,
+                "security",
+                "error",
+                "Possible secret material in local files",
+                details="\n".join(hits),
+            )
+        )
     else:
-        findings.append(_finding(project, "security", "pass", "No known secret patterns found in scanned local text files"))
+        findings.append(
+            _finding(
+                project,
+                "security",
+                "pass",
+                "No known secret patterns found in scanned local text files",
+            )
+        )
     return findings
 
 
-SHARE_TRACKING_RE = re.compile(r"https?://[^\s\"'<>)\]]+[?&](?:si|mp_source)=[^\s\"'<>)\]]+", re.I)
-STALE_LINK_SUFFIXES = {".html", ".md", ".py", ".js", ".mjs", ".css", ".json", ".xml", ".txt"}
+SHARE_TRACKING_RE = re.compile(
+    r"https?://[^\s\"'<>)\]]+[?&](?:si|mp_source)=[^\s\"'<>)\]]+", re.I
+)
+STALE_LINK_SUFFIXES = {
+    ".html",
+    ".md",
+    ".py",
+    ".js",
+    ".mjs",
+    ".css",
+    ".json",
+    ".xml",
+    ".txt",
+}
 
 
 def check_deprecated_links(project: Project) -> list[Finding]:
     """Catch retired/forbidden brand URLs and dirty social share tracking params across project files."""
-    forbidden = tuple(dict.fromkeys(v.strip() for v in project.forbidden_strings if isinstance(v, str) and v.strip()))
+    forbidden = tuple(
+        dict.fromkeys(
+            v.strip()
+            for v in project.forbidden_strings
+            if isinstance(v, str) and v.strip()
+        )
+    )
     stale_hits: list[str] = []
     tracking_hits: list[str] = []
     for path in _iter_files(project.path, ignored_patterns=project.ignored_files):
         if path.suffix.lower() not in STALE_LINK_SUFFIXES:
             continue
         rel = str(path.relative_to(project.path)).replace("\\", "/")
-        if rel.startswith((
-            "tests/",
-            "history/",
-            "reports/",
-            "artifacts/",
-            "baselines/",
-            "config/operations",
-            "config/projects",
-            "shared/data/diagnostics/",
-        )):
+        if rel.startswith(
+            (
+                "tests/",
+                "history/",
+                "reports/",
+                "artifacts/",
+                "baselines/",
+                "config/operations",
+                "config/projects",
+                "shared/data/diagnostics/",
+            )
+        ):
             continue
-        if project.id == "quality-system" and rel in {"quality_system/checks.py", "quality_system/checks_operations.py"}:
+        if project.id == "quality-system" and rel in {
+            "quality_system/checks.py",
+            "quality_system/checks_operations.py",
+        }:
             continue
         try:
             if path.stat().st_size > 1_000_000:
@@ -277,5 +423,12 @@ def check_deprecated_links(project: Project) -> list[Finding]:
             )
         )
     if not findings:
-        findings.append(_finding(project, "stale-links", "pass", "No retired URLs or share tracking parameters found"))
+        findings.append(
+            _finding(
+                project,
+                "stale-links",
+                "pass",
+                "No retired URLs or share tracking parameters found",
+            )
+        )
     return findings

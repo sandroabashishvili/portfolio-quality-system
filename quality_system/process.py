@@ -20,11 +20,19 @@ def run_command(
     if env:
         merged_env.update(env)
     try:
-        process = subprocess.Popen(list(command), cwd=cwd, env=merged_env, text=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
+        process = subprocess.Popen(
+            list(command),
+            cwd=cwd,
+            env=merged_env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
     except OSError as exc:
-        return subprocess.CompletedProcess(list(command), 127, f'[tool unavailable] {exc}')
+        return subprocess.CompletedProcess(
+            list(command), 127, f"[tool unavailable] {exc}"
+        )
     try:
         output, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -34,24 +42,54 @@ def run_command(
         except ProcessLookupError:
             pass
         output, _ = process.communicate()
-        return subprocess.CompletedProcess(list(command), 124, f'[tool timeout] after {timeout}s\n{output}')
+        return subprocess.CompletedProcess(
+            list(command), 124, f"[tool timeout] after {timeout}s\n{output}"
+        )
     return subprocess.CompletedProcess(list(command), process.returncode, output)
 
 
 def guarded_check(project_id, name, callback):
     """Keep independent checks running after one tool cannot complete."""
     from .models import Finding
+
     try:
         findings = callback()
         if not findings:
-            return [Finding(project_id, name, 'info', 'Completed; no applicable findings', status='completed')]
-        if not any(item.project == project_id and item.check == name for item in findings):
-            status = 'unavailable' if any(item.execution_status() in {'skipped', 'unavailable'} for item in findings) else 'completed'
-            findings.append(Finding(project_id, name, 'info', 'Check stage finished', status=status))
+            return [
+                Finding(
+                    project_id,
+                    name,
+                    "info",
+                    "Completed; no applicable findings",
+                    status="completed",
+                )
+            ]
+        if not any(
+            item.project == project_id and item.check == name for item in findings
+        ):
+            status = (
+                "unavailable"
+                if any(
+                    item.execution_status() in {"skipped", "unavailable"}
+                    for item in findings
+                )
+                else "completed"
+            )
+            findings.append(
+                Finding(project_id, name, "info", "Check stage finished", status=status)
+            )
         return findings
     except Exception as exc:
-        return [Finding(project_id, name, 'warning', 'Check could not complete',
-                        details=f'{type(exc).__name__}: {exc}', status='unavailable')]
+        return [
+            Finding(
+                project_id,
+                name,
+                "warning",
+                "Check could not complete",
+                details=f"{type(exc).__name__}: {exc}",
+                status="unavailable",
+            )
+        ]
 
 
 def trim_output(output: str, limit: int = 1800) -> str:
@@ -59,7 +97,6 @@ def trim_output(output: str, limit: int = 1800) -> str:
     if len(text) <= limit:
         return text
     return text[:limit] + "\n… output shortened …"
-
 
 
 @contextmanager

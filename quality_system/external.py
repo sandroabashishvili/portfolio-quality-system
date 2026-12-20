@@ -1,4 +1,5 @@
 """Small, non-executing external-project policy; not a sandbox."""
+
 import os
 import stat
 from pathlib import Path
@@ -7,14 +8,23 @@ from .checks_common import IGNORED_DIRS
 
 
 def skipped(project, check):
-    return Finding(project.id, check, "info", "Skipped in external mode: " + check,
-                   details="Only local file analysis is allowed; this check was not passed or executed.")
+    return Finding(
+        project.id,
+        check,
+        "info",
+        "Skipped in external mode: " + check,
+        details="Only local file analysis is allowed; this check was not passed or executed.",
+    )
 
 
 def validate_external_tree(project):
     root = project.path.resolve()
-    paths = [*project.python_paths, *project.automation_paths, *project.required_files,
-             *project.duplication_paths]
+    paths = [
+        *project.python_paths,
+        *project.automation_paths,
+        *project.required_files,
+        *project.duplication_paths,
+    ]
     if project.source_path:
         paths.append(str(project.source_path))
     for value in paths:
@@ -25,6 +35,8 @@ def validate_external_tree(project):
             path = Path(parent) / name
             mode = path.lstat().st_mode
             if stat.S_ISLNK(mode) or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
-                return "External scan refused: symbolic link or special file: " + str(path.relative_to(root))
+                return "External scan refused: symbolic link or special file: " + str(
+                    path.relative_to(root)
+                )
         dirs[:] = [name for name in dirs if name not in IGNORED_DIRS]
     return ""

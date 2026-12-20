@@ -6,7 +6,6 @@ from pathlib import Path
 from .models import Finding, Project
 
 
-
 IGNORED_DIRS = {
     ".git",
     ".venv",
@@ -43,14 +42,20 @@ def _finding(
     return Finding(project.id, check, severity, message, display_path, details)
 
 
-def _iter_files(root: Path, suffixes: set[str] | None = None, ignored_patterns: list[str] | None = None):
+def _iter_files(
+    root: Path,
+    suffixes: set[str] | None = None,
+    ignored_patterns: list[str] | None = None,
+):
     for path in root.rglob("*"):
         if any(part in IGNORED_DIRS for part in path.parts):
             continue
         if not path.is_file():
             continue
         relative = path.relative_to(root)
-        if ignored_patterns and any(relative.match(pattern) for pattern in ignored_patterns):
+        if ignored_patterns and any(
+            relative.match(pattern) for pattern in ignored_patterns
+        ):
             continue
         if suffixes and path.suffix.lower() not in suffixes:
             continue

@@ -15,20 +15,59 @@ from .retention import prune_outputs
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Reusable multi-project quality and release validation.")
-    parser.add_argument("--mode", choices=("quick", "full"), default="quick", help="quick=daily, full=before release")
-    parser.add_argument("--project", action="append", default=[], help="Project id; repeat to select several")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Project configuration JSON")
-    parser.add_argument("--offline", action="store_true", help="Skip live URLs and online dependency audits")
-    parser.add_argument("--update-baselines", action="store_true", help="Approve current screenshots as visual baselines")
-    parser.add_argument("--list-projects", action="store_true", help="Show configured project ids and exit")
-    parser.add_argument("--ci", action="store_true", help="CI output; fail on NOT READY or INCOMPLETE")
-    parser.add_argument("--no-history", action="store_true", help="Do not compare with or save scan history")
+    parser = argparse.ArgumentParser(
+        description="Reusable multi-project quality and release validation."
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("quick", "full"),
+        default="quick",
+        help="quick=daily, full=before release",
+    )
+    parser.add_argument(
+        "--project",
+        action="append",
+        default=[],
+        help="Project id; repeat to select several",
+    )
+    parser.add_argument(
+        "--config", type=Path, default=DEFAULT_CONFIG, help="Project configuration JSON"
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Skip live URLs and online dependency audits",
+    )
+    parser.add_argument(
+        "--update-baselines",
+        action="store_true",
+        help="Approve current screenshots as visual baselines",
+    )
+    parser.add_argument(
+        "--list-projects",
+        action="store_true",
+        help="Show configured project ids and exit",
+    )
+    parser.add_argument(
+        "--ci", action="store_true", help="CI output; fail on NOT READY or INCOMPLETE"
+    )
+    parser.add_argument(
+        "--no-history",
+        action="store_true",
+        help="Do not compare with or save scan history",
+    )
     return parser
 
 
 def release_exit_code(project_summaries: dict[str, dict]) -> int:
-    return 1 if any(item.get("verdict") in {"NOT READY", "INCOMPLETE"} for item in project_summaries.values()) else 0
+    return (
+        1
+        if any(
+            item.get("verdict") in {"NOT READY", "INCOMPLETE"}
+            for item in project_summaries.values()
+        )
+        else 0
+    )
 
 
 def main() -> int:
@@ -47,7 +86,9 @@ def main() -> int:
         selected = set(args.project)
         unknown = selected - {project.id for project in projects}
         if unknown:
-            print(f"Unknown project id(s): {', '.join(sorted(unknown))}", file=sys.stderr)
+            print(
+                f"Unknown project id(s): {', '.join(sorted(unknown))}", file=sys.stderr
+            )
             return 2
         projects = [project for project in projects if project.id in selected]
 
@@ -60,7 +101,12 @@ def main() -> int:
 
 
 def _scan(args, projects):
-    result = execute(projects, mode=args.mode, offline=args.offline, update_baselines=args.update_baselines)
+    result = execute(
+        projects,
+        mode=args.mode,
+        offline=args.offline,
+        update_baselines=args.update_baselines,
+    )
     apply_policy(projects, result)
     history_dir = SYSTEM_ROOT / "history"
     if not args.no_history:
@@ -71,14 +117,15 @@ def _scan(args, projects):
     try:
         removed = prune_outputs(SYSTEM_ROOT, dry_run=False)
     except OSError as exc:
-        print(f'Retention warning (reports preserved): {exc}', file=sys.stderr)
+        print(f"Retention warning (reports preserved): {exc}", file=sys.stderr)
         removed = []
     if removed:
-        print(f'Retention: removed {len(removed)} old generated outputs')
+        print(f"Retention: removed {len(removed)} old generated outputs")
 
     counts = result.counts()
     not_ready = [
-        summary["name"] for summary in result.project_summaries.values()
+        summary["name"]
+        for summary in result.project_summaries.values()
         if summary["verdict"] in {"NOT READY", "INCOMPLETE"}
     ]
     print("\nPortfolio Quality System")
@@ -87,7 +134,10 @@ def _scan(args, projects):
     print(f"Errors   : {counts['error']}")
     print(f"Warnings : {counts['warning']}")
     print(f"Passed   : {counts['pass']}")
-    print('Release  : ' + ', '.join(sorted({s['verdict'] for s in result.project_summaries.values()})))
+    print(
+        "Release  : "
+        + ", ".join(sorted({s["verdict"] for s in result.project_summaries.values()}))
+    )
     if not_ready:
         print(f"Blocked  : {', '.join(not_ready)}")
     print(f"Report   : {html_path}")
